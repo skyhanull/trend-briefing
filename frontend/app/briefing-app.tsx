@@ -1,48 +1,20 @@
 "use client";
 
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { NewsTrends } from "./news-trends";
-
-import { useEffect, useState, type FormEvent } from "react";
-
-type Topic = { id: string; label: string };
-type User = { email: string; interests: string[] };
-type Article = { id: number; title: string; url: string; source: string; published_at: string | null };
-type Detail = Article & { content: string; briefing: { summary: string; why_read: string; evidence: string } | null };
-type Result = { title: string; description: string; url: string; published_on: string | null };
-const reviewReasons = {
-  insufficient_evidence: "근거 부족",
-  factual_error: "사실 오류",
-  duplicate: "중복",
-  low_relevance: "관련도 낮음",
-};
-type ReviewReason = keyof typeof reviewReasons;
-type Review = { reason_code?: ReviewReason | null; status: "approved" | "edited" | "excluded"; summary: string; reason: string };
-type AiSummary = { evidence?: string; summary: string; why_read: string; source: string; source_urls?: string[] };
-type Issue = { review?: Review; ai_summary?: AiSummary; change?: { previous_rank: number | null; new_articles: number }; rank: number; keyword: string; interest_score: number; articles: Result[] };
-type Morning = { briefing_date: string; topics: (Topic & { issues: Issue[] })[] };
-type History = Pick<Morning, "briefing_date">;
-type Trend = { points: { period: string; ratio: number }[] };
-type Tab = "home" | "search" | "profile";
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/briefing/${path}`, init);
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    const messages: Record<number, string> = {
-      401: "로그인 정보가 올바르지 않거나 세션이 만료됐어요.",
-      404: "아직 저장된 내용이 없어요.",
-      409: "이미 가입한 이메일이에요.",
-      422: "입력한 내용을 다시 확인해 주세요.",
-    };
-    throw new Error(messages[response.status] ?? (typeof error.detail === "string" ? error.detail : "요청을 처리하지 못했어요."));
-  }
-  return response.status === 204 ? (undefined as T) : response.json();
-}
-
-function dateLabel(value: string) {
-  return new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" })
-    .format(new Date(value.length === 10 ? `${value}T00:00:00+09:00` : value));
-}
+import { Sidebar, type View } from "./components/shell/sidebar";
+import { Topbar } from "./components/shell/topbar";
+import { TodayAside, TodayView } from "./components/briefing/today";
+import { Reader } from "./components/briefing/reader";
+import { LoginRequiredModal } from "./components/ui/overlay";
+import { ToastProvider, useToast } from "./components/ui/toast";
+import { ICON, LineIcon } from "./components/shell/icons";
+import {
+  dateLabel, request, reviewReasons,
+  type AiSummary, type History, type Issue, type Morning, type NewsReport, type Result, type Review, type ReviewReason, type Topic, type Trend, type User,
+} from "./lib/api";
+import { fromBriefing, fromNews, type Keyword } from "./lib/keywords";
+import { useKnown, weekDates } from "./lib/known";
 
 function ArticlePreview({ item }: { item: Result }) {
   const [summary, setSummary] = useState<{ text: string; original: boolean }>();
@@ -296,57 +268,88 @@ function WeeklyReportPanel() {
 }
 
 export default function BriefingApp() {
-  const [today, setToday] = useState("");
-  const [tab, setTab] = useState<Tab>("home");
+  return <ToastProvider><BriefingScreen /></ToastProvider>;
+}
+
+function BriefingScreen() {
+  const toast = useToast();
+  const [ready, setReady] = useState(false);
+  const [view, setView] = useState<View>("today");
   const [user, setUser] = useState<User | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [detail, setDetail] = useState<Detail | null>(null);
   const [history, setHistory] = useState<History[]>([]);
   const [briefing, setBriefing] = useState<Morning | null>(null);
-  const [historic, setHistoric] = useState<Morning | null>(null);
+  const [news, setNews] = useState<NewsReport | null>(null);
   const [feedError, setFeedError] = useState("");
+  const [historic, setHistoric] = useState<Morning | null>(null);
   const [accountError, setAccountError] = useState("");
   const [busy, setBusy] = useState(false);
   const [register, setRegister] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"sim" | "date">("sim");
   const [days, setDays] = useState(30);
   const [searched, setSearched] = useState("");
   const [searching, setSearching] = useState(false);
   const [searchResult, setSearchResult] = useState<{ news?: Result[]; blog?: Result[]; trend?: Trend }>({});
+  const [field, setField] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
+  const [reading, setReading] = useState<{ keyword: Keyword; index: number } | null>(null);
+  const [loginFor, setLoginFor] = useState("");
+
+  const known = useKnown(Boolean(user));
 
   useEffect(() => {
     let active = true;
-    setToday(dateLabel(new Date().toISOString()));
-    void request<Article[]>("articles").then((data) => { if (active) setArticles(data); })
-      .catch(() => { if (active) setFeedError("수집한 글을 불러오지 못했어요."); });
     void request<Topic[]>("topics").then((data) => { if (active) setTopics(data); }).catch(() => {});
     void request<User>("me").then((data) => {
       if (active) { setUser(data); setSelected(data.interests); }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
 
+  // 로그인 후: 내 최신 브리핑 / 로그인 전: 이번 주 뉴스 분석 (모두에게 같은 화면)
   useEffect(() => {
-    if (!user) return;
+    if (!ready) return;
     let active = true;
-    void request<History[]>("me/briefings").then(async (data) => {
-      if (!active) return;
-      setHistory(data);
-      if (data.length) {
-        const latest = await request<Morning>(`me/briefings/${data[0].briefing_date}`);
-        if (active) setBriefing(latest);
-      }
-    }).catch(() => { if (active) setAccountError("브리핑 이력을 불러오지 못했어요."); });
+    if (user) {
+      void request<History[]>("me/briefings").then(async (data) => {
+        if (!active) return;
+        setHistory(data);
+        if (data.length) {
+          const latest = await request<Morning>(`me/briefings/${data[0].briefing_date}`);
+          if (active) setBriefing(latest);
+        } else setBriefing({ briefing_date: "", topics: [] });
+      }).catch(() => { if (active) setFeedError("브리핑을 불러오지 못했어요."); });
+    } else {
+      void request<NewsReport>("news-analysis").then((data) => { if (active) setNews(data); })
+        .catch(() => { if (active) setNews({ week_start: "", week_end: "", keywords: [] }); });
+    }
     return () => { active = false; };
-  }, [user]);
+  }, [ready, user]);
 
-  function navigate(next: Tab) {
-    setTab(next); setDetail(null); setNotice(""); setAccountError("");
+  const keywords = useMemo<Keyword[] | null>(() => {
+    if (!ready) return null;
+    if (user) return briefing ? fromBriefing(briefing) : null;
+    return news ? fromNews(news) : null;
+  }, [ready, user, briefing, news]);
+
+  const fieldTopics = useMemo(() => {
+    const ids = user ? user.interests : [];
+    const list = user ? topics.filter((t) => ids.includes(t.id)) : topics.filter((t) => keywords?.some((k) => k.fieldId === t.id));
+    return list.map((t) => ({ ...t, count: keywords ? keywords.filter((k) => k.fieldId === t.id).length : undefined }));
+  }, [topics, user, keywords]);
+
+  const today = known.today;
+  const week = (today ? weekDates(today) : []).map((date) => ({ date, known: known.week[date]?.length ?? 0 }));
+  const doneCount = (keywords ?? []).filter((k) => k.pick3 && known.todayIds.includes(k.id)).length;
+  const dateText = today ? dateLabel(briefing?.briefing_date || today) : "";
+
+  function navigate(next: View) {
+    setView(next); setAccountError(""); setReading(null);
+  }
+  function join(isRegister: boolean) {
+    setLoginFor(""); setRegister(isRegister); navigate("profile");
   }
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
@@ -358,20 +361,21 @@ export default function BriefingApp() {
         method: "POST", body: JSON.stringify({ email: fields.get("email"), password: fields.get("password") }),
       });
       const profile = await request<User>("me");
-      setUser(profile); setSelected(profile.interests);
-      if (profile.interests.length) navigate("home");
+      setUser(profile); setSelected(profile.interests); setNews(null);
+      toast({ kind: "success", message: register ? "가입했어요. 관심 분야를 골라 주세요" : "로그인했어요" });
+      if (profile.interests.length) navigate("today");
     } catch (error) { setAccountError((error as Error).message); }
     finally { setBusy(false); }
   }
 
   async function saveTopics() {
-    setBusy(true); setAccountError(""); setNotice("");
+    setBusy(true); setAccountError("");
     try {
       const data = await request<{ interests: string[] }>("me/interests", {
         method: "PUT", body: JSON.stringify({ topics: selected }),
       });
       setUser((current) => current ? { ...current, interests: data.interests } : current);
-      setNotice("관심 주제를 저장했어요.");
+      toast({ kind: "success", message: "관심 분야를 저장했어요 · 내일 브리핑부터 반영돼요" });
     } catch (error) { setAccountError((error as Error).message); }
     finally { setBusy(false); }
   }
@@ -379,123 +383,104 @@ export default function BriefingApp() {
   async function signOut() {
     try {
       await request("auth/logout", { method: "POST" });
-      setUser(null); setSelected([]); setBriefing(null); setHistoric(null); setHistory([]);
-      navigate("home");
+      setUser(null); setSelected([]); setBriefing(null); setHistoric(null); setHistory([]); setField(null);
+      navigate("today");
     } catch (error) { setAccountError((error as Error).message); }
   }
 
-  async function openArticle(article: Article) {
-    try { setDetail(await request<Detail>(`articles/${article.id}`)); setFeedError(""); }
-    catch { setFeedError("글 상세를 불러오지 못했어요."); }
-  }
-
-  async function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const keyword = query.trim();
+  async function runSearch(raw: string) {
+    const keyword = raw.trim();
     if (!keyword) return;
     setSearching(true); setSearched(keyword);
     const value = encodeURIComponent(keyword);
-    const [news, blog, trend] = await Promise.allSettled([
+    const [newsRes, blog, trend] = await Promise.allSettled([
       request<{ items: Result[] }>(`search/naver?q=${value}&kind=news&sort=${sort}`),
       request<{ items: Result[] }>(`search/naver?q=${value}&kind=blog&sort=${sort}`),
       request<Trend>(`search/naver/trends?q=${value}&days=${days}`),
     ]);
     setSearchResult({
-      news: news.status === "fulfilled" ? news.value.items : undefined,
+      news: newsRes.status === "fulfilled" ? newsRes.value.items : undefined,
       blog: blog.status === "fulfilled" ? blog.value.items : undefined,
       trend: trend.status === "fulfilled" ? trend.value : undefined,
     });
     setSearching(false);
   }
 
-  const sources = [...new Set(articles.map((article) => article.source))];
-  const visible = articles.filter((article) => !source || article.source === source);
-  const items = [{ id: "home", label: "오늘의 브리핑" }, { id: "search", label: "검색" }, { id: "profile", label: "마이페이지" }] as const;
+  function toggleKnown(k: Keyword) {
+    const on = known.toggle(k.id);
+    const after = (keywords ?? []).filter((x) => x.pick3 && (x.id === k.id ? on : known.todayIds.includes(x.id))).length;
+    toast(on
+      ? { kind: "success", message: <><b>{k.name}</b> 알겠어요{k.pick3 && ` · 오늘 목표 ${Math.min(after, 3)} / 3`}</>, action: { label: "되돌리기", onClick: () => known.toggle(k.id) } }
+      : { kind: "info", message: <><b>{k.name}</b> 알겠어요를 취소했어요</> });
+  }
+
+  const todayProps = {
+    loggedIn: Boolean(user),
+    dateText,
+    keywords,
+    error: feedError,
+    field,
+    week,
+    today,
+    knownIds: known.todayIds,
+    lastWeekTotal: known.lastWeekTotal,
+    selected: pick,
+    onSelect: setPick,
+    onToggle: toggleKnown,
+    onOpenPost: (keyword: Keyword, index: number) => setReading({ keyword, index }),
+    onLocked: setLoginFor,
+    onPerspective: (k: Keyword) => toast({ kind: "info", message: <><b>{k.name}</b> 관점 비교는 다음 업데이트에서 열려요</> }),
+    onInterest: (k: Keyword) => { setQuery(k.name); navigate("search"); void runSearch(k.name); },
+    onRecord: (k: Keyword) => { if (!known.todayIds.includes(k.id)) toggleKnown(k); else toast({ kind: "info", message: "이미 기록에 담겨 있어요" }); },
+    onEmptyAction: () => navigate("profile"),
+  };
+
+  const placeholder = (title: string, text: string) => <>
+    <h1 className="mb-h1">{title}</h1>
+    <div className="mb-empty mb-glass" style={{ padding: 40 }}>
+      <LineIcon d={ICON.spark} size={40} color="#1A1A1A" width={1.6} />
+      <strong style={{ fontSize: 18 }}>준비 중이에요</strong>
+      <span className="muted">{text}</span>
+      <button type="button" className="mb-btn-ink" onClick={() => navigate("today")}>오늘의 브리핑으로</button>
+    </div>
+  </>;
 
   return (
-    <div className="dashboard">
-      <aside className="sidebar">
-        <button className="brand" onClick={() => navigate("home")}><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span> 모닝 브리핑</button>
-        <nav aria-label="주 메뉴">
-          {items.map((item) => <button key={item.id} className={tab === item.id ? "nav-item active" : "nav-item"} aria-current={tab === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>{item.label}</button>)}
-        </nav>
-      </aside>
-      <main className="main-area">
-        <header className="topbar">
-          <span>{items.find((item) => item.id === tab)?.label}</span>
-          <button className="button small" onClick={() => navigate("profile")}>{user ? "내 계정" : "로그인"}</button>
-        </header>
-        <div className="content">
-          {tab === "home" && <>
-            <section className="heading briefing-hero">
-              <div>
-                {today && <p className="date">{today}</p>}
-                <h1>오늘의 개발 브리핑</h1>
-                <p>관심 주제의 이슈와 최신 개발 글을 한눈에 살펴보세요.</p>
-                {!briefing && <button type="button" className="button hero-action" onClick={() => navigate("profile")}>
-                  {user?.interests.length ? "내 브리핑 기록" : "관심 주제 선택"}
-                </button>}
-              </div>
-              {articles.length > 0 && <dl className="hero-stats">
-                <div><dt>수집한 개발 글</dt><dd>{articles.length}<span>건</span></dd></div>
-                <div><dt>수집 출처</dt><dd>{sources.length}<span>곳</span></dd></div>
-              </dl>}
-            </section>
-            {briefing && <section className="morning" aria-label="맞춤 이슈">
-              <div className="section-title">
-                <h2>{dateLabel(briefing.briefing_date) === today ? "오늘의 이슈 TOP 3" : "최근 브리핑 TOP 3"}</h2>
-                <span>{dateLabel(briefing.briefing_date)}</span>
-              </div>
-              <MorningSections briefing={briefing} />
-            </section>}
-            <div className="home-grid">
-              <section className="feed" aria-label="개발 글">
-                <div className="section-title feed-title"><h2>{detail ? "글 상세" : "최신 개발 글"}</h2>{!detail && <span>{visible.length}개</span>}</div>
-                {feedError && <p role="alert" className="muted">{feedError}</p>}
-                {detail ? <article className="panel detail">
-                  <button className="text-button" onClick={() => setDetail(null)}>목록으로</button>
-                  <p className="article-meta">{detail.source}{detail.published_at && ` · ${dateLabel(detail.published_at)}`}</p>
-                  <h3>{detail.title}</h3>
-                  {detail.briefing ? <><p>{detail.briefing.summary}</p><p>{detail.briefing.why_read}</p><blockquote>{detail.briefing.evidence}</blockquote></> : <ArticleAiSummary key={detail.id} item={{ title: detail.title, url: detail.url, description: "" }} />}
-                  <a className="button" href={detail.url} target="_blank" rel="noreferrer">원문 보기</a>
-                </article> : <>
-                  <div className="filters" aria-label="출처 필터">
-                    <button aria-pressed={!source} onClick={() => setSource("")}>전체</button>
-                    {sources.map((item) => <button key={item} aria-pressed={source === item} onClick={() => setSource(item)}>{item}</button>)}
-                  </div>
-                  <ul className="article-list">{visible.map((article) => <li key={article.id}>
-                    <button onClick={() => void openArticle(article)}>
-                      <span className="article-meta">{article.source}{article.published_at && ` · ${dateLabel(article.published_at)}`}</span>
-                      <strong>{article.title}</strong>
-                      <span className="article-summary-hint">글 상세 및 AI 요약</span>
-                    </button>
-                  </li>)}</ul>
-                  {!visible.length && !feedError && <p className="muted">표시할 글이 아직 없어요.</p>}
-                </>}
-              </section>
-              <aside className="side-panel panel">
-                <h2>내 관심 주제</h2>
-                {user?.interests.length ? <>
-                  <div className="chips">{topics.filter((topic) => user.interests.includes(topic.id)).map((topic) => <span key={topic.id}>{topic.label}</span>)}</div>
-                  {!briefing && <p className="muted">저장된 맞춤 브리핑이 아직 없어요.</p>}
-                </> : <p className="muted">관심 있는 분야를 고르면 분야별 인기 이슈를 확인할 수 있어요.</p>}
-                <button className="button primary" onClick={() => navigate("profile")}>{user?.interests.length ? "관심 주제 관리" : "관심 주제 선택"}</button>
-              </aside>
-            </div>
-          </>}
-          {tab === "profile" && <>
-            <div className="heading"><h1>{user ? "마이페이지" : register ? "회원가입" : "로그인"}</h1>{user && <p className="muted">{user.email}</p>}</div>
+    <div className="mb-page">
+      <div className="mb-wrap">
+        <Sidebar
+          user={user}
+          view={view}
+          todayCount={keywords?.length ?? 0}
+          topics={fieldTopics}
+          field={field}
+          doneCount={doneCount}
+          onNavigate={navigate}
+          onField={(id) => { setField(id); navigate("today"); }}
+          onLocked={setLoginFor}
+          onJoin={join}
+        />
+        <main className="mb-main">
+          <Topbar loggedIn={Boolean(user)} query={query} onQuery={setQuery} onSearch={() => { navigate("search"); void runSearch(query); }} onJoin={join} />
+
+          {view === "today" && <TodayView {...todayProps} />}
+          {view === "interest" && placeholder("관심 키워드", "담아 둔 키워드의 현황과 이유를 한 번에 보는 화면이에요. 키워드 담기 API가 생기면 열려요.")}
+          {view === "map" && placeholder("트렌드 지도", "지금 뜨는 것, 대세인 것, 식는 것을 한눈에 보는 화면이에요.")}
+          {view === "knowledge" && placeholder("지식 기록", "그동안 본 키워드와 읽은 글을 다시 보는 화면이에요. 읽은 글 기록 API가 생기면 열려요.")}
+
+          {view === "profile" && <div className="mb-content">
+            <div><h1 className="mb-h1">{user ? "내 프로필" : register ? "회원가입" : "로그인"}</h1>{user && <p className="mb-date">{user.email}</p>}</div>
             {accountError && <p className="notice" role="alert">{accountError}</p>}
-            {notice && <p className="notice" role="status">{notice}</p>}
             {!user ? <form className="panel auth-form" onSubmit={authenticate}>
               <label>이메일<input type="email" name="email" autoComplete="email" required /></label>
               <label>비밀번호<input type="password" name="password" autoComplete={register ? "new-password" : "current-password"} minLength={10} required /></label>
-              <button className="button primary" disabled={busy}>{busy ? "확인 중…" : register ? "가입하기" : "로그인"}</button>
+              <button className="button primary large" disabled={busy}>{busy ? "확인 중…" : register ? "가입하기" : "로그인"}</button>
               <button type="button" className="text-button" onClick={() => { setRegister(!register); setAccountError(""); }}>{register ? "이미 계정이 있어요" : "처음이라면 회원가입"}</button>
             </form> : <>
-              <section className="panel settings"><h2>어떤 주제에 관심 있나요?</h2>
-                <div className="topic-options">{topics.map((topic) => <button className="button" key={topic.id} aria-pressed={selected.includes(topic.id)} onClick={() => setSelected((current) => current.includes(topic.id) ? current.filter((id) => id !== topic.id) : [...current, topic.id])}>{topic.label}</button>)}</div>
-                <button className="button primary" onClick={() => void saveTopics()} disabled={busy}>관심 주제 저장</button>
+              <section className="panel settings"><h2>관심 분야</h2>
+                <p className="muted" style={{ margin: 0 }}>고른 분야에서 매일 아침 알아두면 좋은 것을 골라 드려요.</p>
+                <div className="topic-options">{topics.map((topic) => <button className="button" key={topic.id} aria-pressed={selected.includes(topic.id)} onClick={() => setSelected((current) => current.includes(topic.id) ? current.filter((id) => id !== topic.id) : [...current, topic.id])}>{selected.includes(topic.id) ? "✓ " : "+ "}{topic.label}</button>)}</div>
+                <button className="button primary" onClick={() => void saveTopics()} disabled={busy}>저장</button>
               </section>
               <WeeklyReportPanel key={user.email} />
               <NewsTrends />
@@ -504,24 +489,40 @@ export default function BriefingApp() {
                 <div className="filters">{history.map((entry) => <button key={entry.briefing_date} aria-pressed={historic?.briefing_date === entry.briefing_date} onClick={() => void request<Morning>(`me/briefings/${entry.briefing_date}`).then(setHistoric).catch(() => setAccountError("브리핑을 불러오지 못했어요."))}>{dateLabel(entry.briefing_date)}</button>)}</div>
                 {historic && <MorningSections briefing={historic} />}
               </section>
-              <button className="button" onClick={() => void signOut()}>로그아웃</button>
+              <button className="button" style={{ alignSelf: "flex-start" }} onClick={() => void signOut()}>로그아웃</button>
             </>}
-          </>}
-          {tab === "search" && <>
-            <div className="heading"><h1>트렌드 검색</h1><p className="muted">키워드로 뉴스와 블로그를 찾고, 검색 관심도 추이를 확인하세요.</p></div>
-            <form className="search-form" onSubmit={search}><input aria-label="검색어" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="검색어 입력" required /><select aria-label="정렬" value={sort} onChange={(event) => setSort(event.target.value === "date" ? "date" : "sim")}><option value="sim">관련도순</option><option value="date">최신순</option></select>
+          </div>}
+
+          {view === "search" && <div className="mb-content">
+            <div><h1 className="mb-h1">트렌드 검색</h1><p className="mb-date">키워드로 뉴스와 블로그를 찾고, 검색 관심도 추이를 확인하세요.</p></div>
+            <form className="search-form" onSubmit={(event) => { event.preventDefault(); void runSearch(query); }}><input aria-label="검색어" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="검색어 입력" required /><select aria-label="정렬" value={sort} onChange={(event) => setSort(event.target.value === "date" ? "date" : "sim")}><option value="sim">관련도순</option><option value="date">최신순</option></select>
             <select aria-label="차트 기간" value={days} onChange={(event) => setDays(Number(event.target.value))}><option value={7}>7일</option><option value={30}>30일</option><option value={90}>90일</option></select><button className="button primary" disabled={searching}>검색</button></form>
             {searching && <p role="status" className="muted">검색 중이에요.</p>}
             {searched && !searching && <div className="search-results">
               <section className="panel"><h2>{searched} 검색 관심도</h2>
-                {searchResult.trend?.points.length ? <><div className="chart" role="img" aria-label={`${searched}의 기간별 상대 검색 관심도`}>{searchResult.trend.points.map((point) => <span key={point.period} style={{ height: `${Math.max(2, point.ratio)}%` }} title={`${point.period}: ${point.ratio}`} />)}</div><div className="chart-dates"><small>{searchResult.trend.points[0].period}</small><small>{searchResult.trend.points.at(-1)?.period}</small></div><small>기간 내 최고 검색량을 100으로 표시한 상대 지표예요. 글별 조회수는 제공되지 않아요.</small></> : <p className="muted">표시할 검색 관심도가 없어요.</p>}
+                {searchResult.trend?.points.length ? <><div className="chart" role="img" aria-label={`${searched}의 기간별 상대 검색 관심도`}>{searchResult.trend.points.map((point) => <span key={point.period} style={{ height: `${Math.max(2, point.ratio)}%` }} title={`${point.period}: ${point.ratio}`} />)}</div><div className="chart-dates"><small>{searchResult.trend.points[0].period}</small><small>{searchResult.trend.points.at(-1)?.period}</small></div><small>기간 내 최고 검색량을 100으로 표시한 상대 지표예요.</small></> : <p className="muted">표시할 검색 관심도가 없어요.</p>}
               </section>
               <section className="panel"><h2>뉴스</h2>{searchResult.news ? <Results items={searchResult.news} /> : <p className="muted">뉴스를 불러오지 못했어요.</p>}</section>
               <section className="panel"><h2>블로그</h2>{searchResult.blog ? <Results items={searchResult.blog} /> : <p className="muted">블로그를 불러오지 못했어요.</p>}</section>
             </div>}
-          </>}
-        </div>
-      </main>
+          </div>}
+        </main>
+        {view === "today" && <TodayAside {...todayProps} />}
+      </div>
+
+      <Reader
+        keyword={reading?.keyword ?? null}
+        index={reading?.index ?? 0}
+        onIndex={(index) => setReading((r) => r && { ...r, index })}
+        onClose={() => setReading(null)}
+        onDone={() => {
+          if (!reading) return;
+          const last = reading.index >= reading.keyword.posts.length - 1;
+          if (last) { setReading(null); if (user && !known.todayIds.includes(reading.keyword.id)) toggleKnown(reading.keyword); else toast({ kind: "success", message: "다 읽었어요" }); }
+          else setReading({ ...reading, index: reading.index + 1 });
+        }}
+      />
+      <LoginRequiredModal open={loginFor !== ""} feature={loginFor} onClose={() => setLoginFor("")} onSignUp={() => join(true)} onSignIn={() => join(false)} />
     </div>
   );
 }
