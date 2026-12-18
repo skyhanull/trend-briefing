@@ -1,0 +1,8 @@
+# Python에서 PostgreSQL에 연결하고 SQL을 실행하는 드라이버
+psycopg[binary]
+# GET /articles 같은 API 경로와 요청 처리 함수를 정의하는 라이브러리
+fastapi
+# FastAPI 앱을 실행하고 브라우저의 HTTP 요청을 받는 서버
+uvicorn
+
+pandas

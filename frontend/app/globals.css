@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+:root { color: #171717; background: #f8f8f8; color-scheme: light; }
+body { margin: 0; font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+button { cursor: pointer; }
+button:disabled { opacity: .56; cursor: wait; }
+:focus-visible { outline: 2px solid #171717; outline-offset: 3px; }
+.dashboard { min-height: 100vh; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+.sidebar { padding: 26px 16px; background: #fff; border-right: 1px solid #e5e5e5; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0 8px 38px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+.brand-mark { width: 30px; height: 30px; border-radius: 8px; background: #171717; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 7px; }
+.brand-mark i { height: 2px; background: #fff; display: block; }
+.brand-mark i:last-child { width: 65%; }
+.sidebar nav { display: grid; gap: 6px; }
+.nav-item { width: 100%; text-align: left; padding: 11px 12px; border-radius: 8px; font-size: 14px; color: #525252; }
+.nav-item:hover, .nav-item.active { background: #efefef; color: #171717; }
+.nav-item.active { font-weight: 750; }
+.main-area { min-width: 0; }
+.topbar { height: 68px; border-bottom: 1px solid #e5e5e5; background: #fff; padding: 0 clamp(20px, 5vw, 68px); display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
+.content { max-width: 1270px; margin: auto; padding: 48px clamp(20px, 5vw, 68px) 80px; }
+.heading { padding: 0 0 32px; }
+.heading h1 { margin: 0 0 10px; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.15; letter-spacing: -.055em; font-weight: 800; }
+.date { color: #555; margin: 0 0 10px; font-size: 14px; font-weight: 650; }
+.muted { color: #595959; line-height: 1.65; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 28%); gap: 24px; align-items: start; }
+.panel { background: #fff; border: 1px solid #e2e2e2; border-radius: 12px; padding: 22px; min-width: 0; }
+.panel h2, .section-title h2, .morning h2 { font-size: 20px; line-height: 1.25; letter-spacing: -.035em; font-weight: 760; }
+.panel h3 { font-size: 18px; font-weight: 760; }
+.side-panel { display: grid; gap: 14px; }
+.section-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.section-title span, .article-meta, small { color: #595959; font-size: 13px; }
+.button { display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; min-height: 42px; border: 1px solid #d9d9d9; border-radius: 8px; font-size: 14px; font-weight: 700; background: #fff; white-space: nowrap; }
+.button:hover { background: #ededed; }
+.button.small { padding: 6px 12px; min-height: 34px; }
+.button.primary { background: #171717; border-color: #171717; color: #fff; }
+.button.primary:hover { background: #363636; }
+.chips, .filters, .topic-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips span, .filters button { padding: 6px 10px; border: 1px solid #dedede; border-radius: 8px; background: #fff; font-size: 14px; }
+.filters { margin: 0 0 14px; }
+.filters button[aria-pressed="true"], .topic-options button[aria-pressed="true"] { background: #171717; border-color: #171717; color: #fff; }
+.article-list { border: 1px solid #e2e2e2; border-radius: 12px; overflow: hidden; background: #fff; }
+.article-list:empty { display: none; }
+.article-list li + li { border-top: 1px solid #ededed; }
+.article-list button { width: 100%; text-align: left; padding: 16px 19px; display: grid; gap: 4px; }
+.article-list button:hover { background: #f3f3f3; }
+.article-list button:focus-visible { outline-offset: -3px; }
+.article-list strong { overflow-wrap: anywhere; font-weight: 700; }
+.morning, .topic-sections, .search-results { display: grid; gap: 13px; }
+.morning { margin-bottom: 26px; }
+.issue { margin-top: 12px; padding: 12px; border: 1px solid #e8e8e8; border-radius: 10px; }
+.issue-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.issue-heading h4, .issue-story { font-weight: 700; }
+.issue-heading small, .issue-label { font-size: .8rem; color: #555; }
+.issue-label { margin-top: 10px; }
+.issue-link { display: inline-block; margin-top: 10px; text-decoration: underline; }
+.issue-related summary { padding-top: 8px; cursor: pointer; font-size: .85rem; }
+.rank { margin-right: 6px; }
+.auth-form, .settings, .detail { display: grid; gap: 16px; margin-bottom: 16px; }
+.auth-form { max-width: 420px; }
+.auth-form label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+.settings > .button, .detail > .button { justify-self: start; }
+.detail blockquote { border-left: 2px solid #444; padding-left: 12px; color: #555; }
+.text-button { justify-self: start; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+input { width: 100%; min-height: 44px; background: #fff; border: 1px solid #cfcfcf; border-radius: 8px; padding: 8px 12px; }
+.notice { margin-bottom: 16px; background: #ededed; border-radius: 8px; padding: 10px 14px; }
+.search-form { display: flex; gap: 8px; margin-bottom: 20px; }
+.result-list li { padding: 12px 0; border-bottom: 1px solid #ededed; }
+.result-list a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.result-list p { color: #595959; margin: 4px 0; overflow-wrap: anywhere; }
+.chart { height: 130px; display: flex; align-items: flex-end; gap: 3px; margin-block: 16px 8px; border-bottom: 1px solid #aaa; }
+.chart span { background: #333; flex: 1; min-width: 0; border-radius: 3px 3px 0 0; }
+@media (max-width: 920px) { .dashboard { grid-template-columns: 170px minmax(0,1fr); } .home-grid { grid-template-columns: 1fr; } .side-panel { grid-row: 1; } }
+@media (max-width: 620px) { .dashboard { display: block; } .sidebar { padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e5e5e5; } .brand { margin: 0 0 10px; } .sidebar nav { display: flex; overflow-x: auto; } .nav-item { width: auto; white-space: nowrap; } .topbar { height: 49px; } .content { padding-top: 28px; } }
+
+.search-form { flex-wrap: wrap; }
+.search-form select { padding: 8px; border: 1px solid #ddd; border-radius: 8px; background: white; }
+.chart-dates { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.preview { margin-top: 8px; padding: 10px; border-radius: 8px; background: #f4f4f4; }
+
+.article-summary-hint { font-size: .8rem; color: #555; }
+
+.review-card summary { cursor: pointer; font-weight: 700; }
+.review-card label { display: grid; gap: 4px; margin-top: 10px; }
+.review-card textarea, .review-card input, .review-card select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+.review-card textarea { min-height: 80px; resize: vertical; }
+.review-card .filters { margin-top: 10px; }
+
+.news-trends h3 { margin-top: 12px; }
+.news-trends label { display: block; margin-top: 12px; }
+.trend-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border-bottom: 1px solid #ddd; text-align: left; }
+.trend-row[aria-pressed="true"] { background: #eee; border-radius: 8px; }
+
+.briefing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+  padding: clamp(24px, 4vw, 42px);
+  margin-bottom: 32px;
+  border-radius: 12px;
+  background: #171717;
+  color: #fff;
+}
+.briefing-hero .date, .briefing-hero p { color: #d4d4d4; }
+.briefing-hero .date { font-variant-numeric: tabular-nums; }
+.briefing-hero .hero-action { margin-top: 20px; color: #171717; }
+.hero-stats { display: flex; flex-wrap: wrap; gap: 16px 26px; margin: 0; }
+.hero-stats div { border-left: 1px solid #555; padding-left: 14px; }
+.hero-stats dt { color: #d4d4d4; font-size: .875rem; }
+.hero-stats dd { margin: 5px 0 0; font-size: 1.65rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.hero-stats dd span { font-size: .875rem; margin-left: .2rem; }
+.briefing-hero :focus-visible { outline-color: #fff; }
+.feed-title { padding-bottom: 11px; border-bottom: 1px solid #dedede; }
+.article-list button { gap: 5px; }
+.article-list strong { line-height: 1.4; }
+.morning > .section-title { margin-bottom: 0; }
+.morning .rank { display: inline-block; background: #171717; color: #fff; padding: 2px 7px; border-radius: 6px; font-size: .875rem; }
+
+@media (max-width: 780px) {
+  .briefing-hero { grid-template-columns: 1fr; }
+}

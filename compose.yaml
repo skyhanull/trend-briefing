@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db/001_articles.sql:/docker-entrypoint-initdb.d/001_articles.sql:ro
+      - ./backend/db/002_article_briefings.sql:/docker-entrypoint-initdb.d/002_article_briefings.sql:ro
+      - ./backend/db/003_collection_runs.sql:/docker-entrypoint-initdb.d/003_collection_runs.sql:ro
+      - ./backend/db/004_collection_run_source.sql:/docker-entrypoint-initdb.d/004_collection_run_source.sql:ro
+      - ./backend/db/005_personal_briefings.sql:/docker-entrypoint-initdb.d/005_personal_briefings.sql:ro
+      - ./backend/db/006_news_analysis.sql:/docker-entrypoint-initdb.d/006_news_analysis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  collector:
+    image: trend-collector
+    build: ./backend
+    command: ["python", "-m", "ingestion.read_rss"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+  api:
+    build: ./backend
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      NCP_API_KEY_ID: ${NCP_API_KEY_ID:-}
+      NCP_API_KEY: ${NCP_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5}
+
+volumes:
+  postgres_data:
