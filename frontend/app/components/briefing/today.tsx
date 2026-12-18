@@ -1,8 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { DEFAULT_ICON, FIELD_ICON, ZONE_COLOR, ZONE_LABEL, type Keyword } from "../../lib/keywords";
 import { ICON, LineIcon, Ring } from "../shell/icons";
+import { Topbar } from "../shell/topbar";
+import { useRouter } from "next/navigation";
+import { useApp } from "../app/context";
+import { useStore } from "../../lib/store";
+import { dateLabel } from "../../lib/api";
+import { addDays, weekDates } from "../../lib/dates";
 
 const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -26,6 +33,7 @@ type Props = {
   onInterest: (k: Keyword) => void;
   onRecord: (k: Keyword) => void;
   onEmptyAction: () => void;
+  interestNames: string[];
 };
 
 /** 시안 ① 오늘의 트렌드 / ② 오늘의 브리핑 */
@@ -91,7 +99,7 @@ export function TodayView(p: Props) {
         const done = p.knownIds.includes(k.id);
         const on = cur?.id === k.id;
         return <div key={k.id} className={`mb-row mb-glass${on ? " on" : ""}${done ? " done" : ""}`}>
-          <button type="button" className="mb-row-main" aria-pressed={on} onClick={() => p.onSelect(k.id)}>
+          <button type="button" id={`kw-${k.id}`} className="mb-row-main" aria-pressed={on} onClick={() => p.onSelect(k.id)}>
             <span className="mb-icon-box"><LineIcon d={FIELD_ICON[k.fieldId ?? ""] ?? DEFAULT_ICON} size={24} color="#1A1A1A" width={1.6} /></span>
             <span style={{ minWidth: 0 }}>
               <span className="mb-row-name">{k.name}{k.short && <span className="mb-row-short"> — {k.short}</span>}</span>
@@ -178,14 +186,54 @@ function AsideInner(p: Props & { fallback?: Keyword }) {
 
     {k && <section className="mb-card mb-glass" style={{ padding: "20px 22px", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{k.name} 더 알아보기</h2>
-        <span aria-hidden="true" style={{ color: "var(--color-sub)" }}>›</span>
+        <Link href={`/keyword/${encodeURIComponent(k.name)}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", textDecoration: "none", color: "inherit" }}>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{k.name} 더 알아보기</h2>
+          <span aria-hidden="true" style={{ color: "var(--color-sub)" }}>›</span>
+        </Link>
       </div>
       <div className="mb-more">
         <button type="button" onClick={() => p.onPerspective(k)}><LineIcon d={ICON.compare} size={18} color="#1A1A1A" width={1.6} />관점 비교</button>
-        <button type="button" className={p.loggedIn ? undefined : "locked"} onClick={() => p.loggedIn ? p.onInterest(k) : p.onLocked("관심 키워드")}><LineIcon d={ICON.flask} size={18} color="#1A1A1A" width={1.6} />관심 키워드{!p.loggedIn && <span className="sr-only">로그인 필요</span>}</button>
+        <button type="button" className={p.loggedIn ? undefined : "locked"} onClick={() => p.loggedIn ? p.onInterest(k) : p.onLocked("관심 키워드")}><LineIcon d={p.interestNames.includes(k.name) ? ICON.star : ICON.flask} size={18} color={p.interestNames.includes(k.name) ? "#C9A25A" : "#1A1A1A"} width={1.6} />{p.interestNames.includes(k.name) ? "담은 키워드" : "관심 키워드"}{!p.loggedIn && <span className="sr-only">로그인 필요</span>}</button>
         <button type="button" className={p.loggedIn ? undefined : "locked"} onClick={() => p.loggedIn ? p.onRecord(k) : p.onLocked("기록에 담기")}><LineIcon d={ICON.spark} size={18} color="#1A1A1A" width={1.6} />기록에 담기{!p.loggedIn && <span className="sr-only">로그인 필요</span>}</button>
       </div>
     </section>}
   </aside>;
+}
+
+/** ①② 화면 조립 — 컨텍스트와 개인 기록을 묶어서 가운데·오른쪽에 넘김 */
+export function TodayPage() {
+  const app = useApp();
+  const store = useStore();
+  const router = useRouter();
+  const today = app.today;
+  const known = today ? store.known[today] ?? [] : [];
+  const prevWeek = today ? weekDates(addDays(today, -7)) : [];
+  const props: Props = {
+    loggedIn: Boolean(app.user),
+    dateText: today ? dateLabel(app.briefing?.briefing_date || today) : "",
+    keywords: app.keywords,
+    error: app.feedError,
+    field: app.field,
+    week: (today ? weekDates(today) : []).map((date) => ({ date, known: store.known[date]?.length ?? 0 })),
+    today,
+    knownIds: known.map((k) => k.id),
+    lastWeekTotal: prevWeek.reduce((n, d) => n + (store.known[d]?.length ?? 0), 0),
+    selected: app.pick,
+    onSelect: app.setPick,
+    onToggle: app.toggleKnown,
+    onOpenPost: app.openReader,
+    onLocked: (f) => app.requireLogin(f),
+    onPerspective: (k) => router.push(`/keyword/${encodeURIComponent(k.name)}/perspective`),
+    onInterest: (k) => app.toggleInterest(k.name),
+    onRecord: (k) => { if (!known.some((e) => e.id === k.id)) app.toggleKnown(k); },
+    onEmptyAction: () => router.push("/me"),
+    interestNames: store.interests.map((i) => i.name),
+  };
+  return <>
+    <main className="mb-main">
+      <Topbar />
+      <TodayView {...props} />
+    </main>
+    <TodayAside {...props} />
+  </>;
 }

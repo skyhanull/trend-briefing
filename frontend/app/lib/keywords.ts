@@ -1,7 +1,7 @@
 import { shortDate, type Morning, type NewsReport } from "./api";
 
 /** 오늘 화면의 키워드 한 줄 — 디자인 ①② 의 행과 오른쪽 상세가 쓰는 모양 */
-export type Zone = "rise" | "hot" | "cool";
+export type Zone = "rise" | "hot" | "quiet" | "cool";
 export type Keyword = {
   id: string;
   name: string;
@@ -16,8 +16,9 @@ export type Keyword = {
   posts: { tag: string; title: string; url: string; time: string }[];
 };
 
-export const ZONE_LABEL: Record<Zone, string> = { rise: "떠오르는 중", hot: "지금 대세", cool: "식는 중" };
-export const ZONE_COLOR: Record<Zone, string> = { rise: "#3F5BD9", hot: "#2A2B7C", cool: "#6B6353" };
+export const ZONE_LABEL: Record<Zone, string> = { rise: "떠오르는 중", hot: "지금 대세", quiet: "조용함", cool: "식는 중" };
+export const ZONE_COLOR: Record<Zone, string> = { rise: "#3F5BD9", hot: "#2A2B7C", quiet: "#7A5E28", cool: "#6B6353" };
+export const ZONE_BG: Record<Zone, string> = { rise: "#E8EDFC", hot: "#2A2B7C", quiet: "#F5EBD6", cool: "#EEEBE6" };
 
 /** 읽을 순서 태그 — 글 종류 정보가 API에 생기면 입문·계기·해설로 바꿀 자리 */
 const ORDER_TAGS = ["먼저", "이어서", "더 깊게"];

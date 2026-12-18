@@ -25,6 +25,7 @@ export type Trend = { points: { period: string; ratio: number }[] };
 /** /news-analysis — 로그인 없이 보는 이번 주 키워드 */
 export type NewsKeyword = {
   keyword: string; previous: number; current: number; change: number;
+  daily?: { date: string; count: number }[];
   articles: { url: string; title: string; domain: string }[];
 };
 export type NewsReport = { week_start: string; week_end: string; keywords: NewsKeyword[] };
