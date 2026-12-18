@@ -1,8 +1,10 @@
 "use client";
 
 import { NewsTrends } from "./news-trends";
+import { Drawer, LoginRequiredModal } from "./components/ui/overlay";
+import { ToastProvider, useToast } from "./components/ui/toast";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Topic = { id: string; label: string };
 type User = { email: string; interests: string[] };
@@ -296,6 +298,21 @@ function WeeklyReportPanel() {
 }
 
 export default function BriefingApp() {
+  return <ToastProvider><BriefingScreen /></ToastProvider>;
+}
+
+const NAV_ICON: Record<Tab, string> = {
+  home: "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4.3-4.3",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9a8 8 0 0 1 16 0",
+};
+const GEAR = "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z";
+const Icon = ({ d, size = 18 }: { d: string; size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+
+function BriefingScreen() {
+  const toast = useToast();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [loginFor, setLoginFor] = useState("");
   const [today, setToday] = useState("");
   const [tab, setTab] = useState<Tab>("home");
   const [user, setUser] = useState<User | null>(null);
@@ -345,6 +362,19 @@ export default function BriefingApp() {
     return () => { active = false; };
   }, [user]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); searchInput.current?.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** 로그인 전에 개인 기능을 누르면 페이지를 바꾸지 않고 모달을 띄움 */
+  function requireLogin(feature: string, run: () => void) {
+    if (user) run(); else setLoginFor(feature);
+  }
+
   function navigate(next: Tab) {
     setTab(next); setDetail(null); setNotice(""); setAccountError("");
   }
@@ -371,7 +401,7 @@ export default function BriefingApp() {
         method: "PUT", body: JSON.stringify({ topics: selected }),
       });
       setUser((current) => current ? { ...current, interests: data.interests } : current);
-      setNotice("관심 주제를 저장했어요.");
+      toast({ kind: "success", message: "관심 주제를 저장했어요 · 내일 브리핑부터 반영돼요" });
     } catch (error) { setAccountError((error as Error).message); }
     finally { setBusy(false); }
   }
@@ -391,7 +421,11 @@ export default function BriefingApp() {
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const keyword = query.trim();
+    await runSearch(query);
+  }
+
+  async function runSearch(raw: string) {
+    const keyword = raw.trim();
     if (!keyword) return;
     setSearching(true); setSearched(keyword);
     const value = encodeURIComponent(keyword);
@@ -410,29 +444,51 @@ export default function BriefingApp() {
 
   const sources = [...new Set(articles.map((article) => article.source))];
   const visible = articles.filter((article) => !source || article.source === source);
-  const items = [{ id: "home", label: "오늘의 브리핑" }, { id: "search", label: "검색" }, { id: "profile", label: "마이페이지" }] as const;
+  const items = [{ id: "home", label: "오늘의 브리핑" }, { id: "search", label: "트렌드 검색" }] as const;
 
   return (
     <div className="dashboard">
       <aside className="sidebar">
-        <button className="brand" onClick={() => navigate("home")}><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span> 모닝 브리핑</button>
+        <button className="brand" onClick={() => navigate("home")}>
+          <span className="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round"><path d="M4 17h16M7 17a5 5 0 0 1 10 0M12 7V5M6.3 9.3 5 8M17.7 9.3 19 8" /></svg></span>
+          모닝 브리핑
+        </button>
         <nav aria-label="주 메뉴">
-          {items.map((item) => <button key={item.id} className={tab === item.id ? "nav-item active" : "nav-item"} aria-current={tab === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>{item.label}</button>)}
+          {items.map((item) => <button key={item.id} className={tab === item.id ? "nav-item active" : "nav-item"} aria-current={tab === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>
+            <Icon d={NAV_ICON[item.id]} />{item.label}
+          </button>)}
         </nav>
+        {user ? <button type="button" className="profile-block" onClick={() => navigate("profile")} aria-label="내 프로필 · 설정">
+          <span className="avatar" aria-hidden="true">{user.email[0]?.toUpperCase()}</span>
+          <span style={{ minWidth: 0 }}><span style={{ display: "block", fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis" }}>{user.email.split("@")[0]}</span><small>내 프로필</small></span>
+          <span className="gear"><Icon d={GEAR} size={16} /></span>
+        </button> : <div className="profile-block" style={{ flexDirection: "column", alignItems: "stretch", background: "var(--color-chip-light)", gap: 8 }}>
+          <strong style={{ fontSize: 14 }}>내 관심 분야로<br />매일 아침 브리핑 보기</strong>
+          <button type="button" className="button primary" onClick={() => { setRegister(true); navigate("profile"); }}>무료로 시작하기</button>
+          <button type="button" className="text-button" style={{ justifySelf: "center", fontSize: 12 }} onClick={() => { setRegister(false); navigate("profile"); }}>이미 계정이 있어요 · 로그인</button>
+        </div>}
       </aside>
       <main className="main-area">
         <header className="topbar">
-          <span>{items.find((item) => item.id === tab)?.label}</span>
-          <button className="button small" onClick={() => navigate("profile")}>{user ? "내 계정" : "로그인"}</button>
+          <form className="topbar-search" role="search" onSubmit={(event) => { event.preventDefault(); navigate("search"); void runSearch(query); }}>
+            <Icon d={NAV_ICON.search} size={16} />
+            <input ref={searchInput} aria-label="키워드, 분야, 기사 검색" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="키워드, 분야, 기사 검색" />
+            <span className="kbd">⌘K</span>
+          </form>
+          <span className="spacer" />
+          {user ? <span className="button small" style={{ cursor: "default" }}>매일 07:00 업데이트</span> : <>
+            <button type="button" className="text-button" onClick={() => { setRegister(false); navigate("profile"); }}>로그인</button>
+            <button type="button" className="button primary small" onClick={() => { setRegister(true); navigate("profile"); }}>무료로 시작하기</button>
+          </>}
         </header>
         <div className="content">
           {tab === "home" && <>
             <section className="heading briefing-hero">
               <div>
                 {today && <p className="date">{today}</p>}
-                <h1>오늘의 개발 브리핑</h1>
-                <p>관심 주제의 이슈와 최신 개발 글을 한눈에 살펴보세요.</p>
-                {!briefing && <button type="button" className="button hero-action" onClick={() => navigate("profile")}>
+                <h1>{user ? "오늘의 브리핑" : "오늘의 트렌드"}</h1>
+                <p>{user ? "관심 주제의 이슈와 최신 글을 한눈에 살펴보세요." : "모두에게 같은 화면이에요. 로그인하면 내 관심 분야로 바뀌어요."}</p>
+                {!briefing && <button type="button" className="button soft hero-action" onClick={() => requireLogin("관심 주제 선택", () => navigate("profile"))}>
                   {user?.interests.length ? "내 브리핑 기록" : "관심 주제 선택"}
                 </button>}
               </div>
@@ -450,24 +506,18 @@ export default function BriefingApp() {
             </section>}
             <div className="home-grid">
               <section className="feed" aria-label="개발 글">
-                <div className="section-title feed-title"><h2>{detail ? "글 상세" : "최신 개발 글"}</h2>{!detail && <span>{visible.length}개</span>}</div>
+                <div className="section-title feed-title"><h2>최신 글</h2><span>{visible.length}개</span></div>
                 {feedError && <p role="alert" className="muted">{feedError}</p>}
-                {detail ? <article className="panel detail">
-                  <button className="text-button" onClick={() => setDetail(null)}>목록으로</button>
-                  <p className="article-meta">{detail.source}{detail.published_at && ` · ${dateLabel(detail.published_at)}`}</p>
-                  <h3>{detail.title}</h3>
-                  {detail.briefing ? <><p>{detail.briefing.summary}</p><p>{detail.briefing.why_read}</p><blockquote>{detail.briefing.evidence}</blockquote></> : <ArticleAiSummary key={detail.id} item={{ title: detail.title, url: detail.url, description: "" }} />}
-                  <a className="button" href={detail.url} target="_blank" rel="noreferrer">원문 보기</a>
-                </article> : <>
+                {<>
                   <div className="filters" aria-label="출처 필터">
                     <button aria-pressed={!source} onClick={() => setSource("")}>전체</button>
                     {sources.map((item) => <button key={item} aria-pressed={source === item} onClick={() => setSource(item)}>{item}</button>)}
                   </div>
                   <ul className="article-list">{visible.map((article) => <li key={article.id}>
-                    <button onClick={() => void openArticle(article)}>
+                    <button aria-haspopup="dialog" onClick={() => void openArticle(article)}>
                       <span className="article-meta">{article.source}{article.published_at && ` · ${dateLabel(article.published_at)}`}</span>
                       <strong>{article.title}</strong>
-                      <span className="article-summary-hint">글 상세 및 AI 요약</span>
+                      <span className="article-summary-hint">짧게 읽기 →</span>
                     </button>
                   </li>)}</ul>
                   {!visible.length && !feedError && <p className="muted">표시할 글이 아직 없어요.</p>}
@@ -479,7 +529,7 @@ export default function BriefingApp() {
                   <div className="chips">{topics.filter((topic) => user.interests.includes(topic.id)).map((topic) => <span key={topic.id}>{topic.label}</span>)}</div>
                   {!briefing && <p className="muted">저장된 맞춤 브리핑이 아직 없어요.</p>}
                 </> : <p className="muted">관심 있는 분야를 고르면 분야별 인기 이슈를 확인할 수 있어요.</p>}
-                <button className="button primary" onClick={() => navigate("profile")}>{user?.interests.length ? "관심 주제 관리" : "관심 주제 선택"}</button>
+                <button className="button primary" onClick={() => requireLogin("관심 주제 선택", () => navigate("profile"))}>{user?.interests.length ? "관심 주제 관리" : "관심 주제 선택"}</button>
               </aside>
             </div>
           </>}
@@ -522,6 +572,40 @@ export default function BriefingApp() {
           </>}
         </div>
       </main>
+      <Drawer
+        open={detail !== null}
+        onClose={() => setDetail(null)}
+        label="글 읽기"
+        context={detail ? <>{detail.source}{detail.published_at && ` · ${dateLabel(detail.published_at)}`}</> : null}
+        nav={detail ? (() => {
+          const index = visible.findIndex((article) => article.id === detail.id);
+          return {
+            onPrev: index > 0 ? () => void openArticle(visible[index - 1]) : undefined,
+            onNext: index >= 0 && index < visible.length - 1 ? () => void openArticle(visible[index + 1]) : undefined,
+          };
+        })() : undefined}
+        footer={detail && <>
+          <a className="button primary" href={detail.url} target="_blank" rel="noreferrer">원문 열기 ↗</a>
+          <button type="button" className="button" onClick={() => { setDetail(null); toast({ kind: "success", message: "다 읽었어요" }); }}>✓ 다 읽었어요</button>
+        </>}
+      >
+        {detail && <>
+          <h2>{detail.title}</h2>
+          {detail.briefing ? <>
+            <div className="preview"><small>요약</small><p>{detail.briefing.summary}</p></div>
+            <div><p className="issue-label">읽어볼 이유</p><p style={{ margin: 0 }}>{detail.briefing.why_read}</p></div>
+            {detail.briefing.evidence && <blockquote>{detail.briefing.evidence}</blockquote>}
+          </> : <ArticleAiSummary key={detail.id} item={{ title: detail.title, url: detail.url, description: "" }} />}
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>원문은 새 탭으로 열려요. 돌아오면 이 창이 그대로 있어요.</p>
+        </>}
+      </Drawer>
+      <LoginRequiredModal
+        open={loginFor !== ""}
+        feature={loginFor}
+        onClose={() => setLoginFor("")}
+        onSignUp={() => { setLoginFor(""); setRegister(true); navigate("profile"); }}
+        onSignIn={() => { setLoginFor(""); setRegister(false); navigate("profile"); }}
+      />
     </div>
   );
 }
